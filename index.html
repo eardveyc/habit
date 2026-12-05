@@ -22,16 +22,11 @@
   input[type=checkbox] { width:26px; height:26px; accent-color:var(--accent); }
   input:checked + span { text-decoration:line-through; color:var(--muted); }
   #progress { font-weight:600; color:var(--accent); }
-  textarea { width:100%; min-height:160px; padding:14px; font:inherit; font-size:16px; color:var(--text);
-             background:var(--card); border:1px solid var(--line); border-radius:12px; resize:vertical; }
   table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
   th, td { padding:8px 10px; text-align:center; border-bottom:1px solid var(--line); font-size:15px; }
   th:first-child, td:first-child { text-align:left; }
   td.yes { color:var(--accent); font-weight:700; }
   td.no { color:var(--muted); }
-  button { font:inherit; padding:10px 16px; border-radius:10px; border:1px solid var(--line);
-           background:var(--card); color:var(--text); cursor:pointer; margin-right:8px; }
-  .status { color:var(--muted); font-size:15px; }
 </style>
 </head>
 <body>
@@ -41,12 +36,6 @@
 
   <section id="list"></section>
   <p id="progress"></p>
-  <button id="submitDay">Submit today</button> <span class="status" id="dayStatus"></span>
-
-  <h2>Weekly remarks</h2>
-  <p class="muted" id="week"></p>
-  <textarea id="remarks" placeholder="How did this week go? What worked, what to change..."></textarea>
-  <p><button id="submitWeek">Submit weekly remarks</button> <span class="status" id="weekStatus"></span></p>
 
   <h2>History</h2>
   <p class="muted">Last 14 days</p>
@@ -61,12 +50,6 @@
   const pad = n => String(n).padStart(2, "0");
   const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-  function mondayOf(d) {
-    const m = new Date(d);
-    m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); // back up to Monday
-    return m;
-  }
-
   function load(key, fallback) {
     try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
     catch (e) { return fallback; }
@@ -80,12 +63,10 @@
   function render() {
     const now = new Date();
     const day = dateKey(now);
-    const week = dateKey(mondayOf(now));
     currentDay = day;
 
     document.getElementById("date").textContent =
       now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-    document.getElementById("week").textContent = "Week of " + week;
 
     // Daily checklist: stored per date, so a new day starts empty
     const done = load("habits:" + day, {});
@@ -107,11 +88,6 @@
       list.appendChild(label);
     });
     updateProgress(done);
-
-    // Weekly remarks: stored per week (keyed by that week's Monday)
-    const remarks = document.getElementById("remarks");
-    remarks.value = load("remarks:" + week, "");
-    remarks.oninput = () => save("remarks:" + week, remarks.value);
   }
 
   function updateProgress(done) {
@@ -133,40 +109,6 @@
     }
     document.getElementById("history").innerHTML = html + "</table>";
   }
-
-  // ---- Google Sheets: paste your Apps Script web app URL between the quotes ----
-  const SHEET_URL = "https://script.google.com/macros/s/AKfycbwqiCdP7qfFFUFpLSt-wtPaAUhTLFhDPamyMggv8alm/dev";
-  // -------------------------------------------------------------------------------
-
-  function sendToSheet(payload, statusId) {
-    const status = document.getElementById(statusId);
-    if (!SHEET_URL) { status.textContent = "Add your Google Sheets link first (SHEET_URL)."; return; }
-    status.textContent = "Sending...";
-    fetch(SHEET_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    }).then(() => { status.textContent = "Sent ✓"; })
-      .catch(() => { status.textContent = "Couldn't send. Check your connection."; });
-  }
-
-  document.getElementById("submitDay").onclick = () => {
-    const day = dateKey(new Date());
-    const done = load("habits:" + day, {});
-    const list = HABITS.filter(h => done[h]);
-    sendToSheet({
-      type: "daily",
-      date: day,
-      completed: (list.join(", ") || "none") + " (" + list.length + "/" + HABITS.length + ")",
-      remarks: ""
-    }, "dayStatus");
-  };
-
-  document.getElementById("submitWeek").onclick = () => {
-    const week = dateKey(mondayOf(new Date()));
-    sendToSheet({ type: "weekly", date: week, completed: "", remarks: load("remarks:" + week, "") }, "weekStatus");
-  };
 
   render();
 
